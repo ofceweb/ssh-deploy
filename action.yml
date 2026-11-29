@@ -1,0 +1,52 @@
+name: SSH deploy
+description: Publie un dossier sur l'hébergement de l'OFCE par SSH, avec rsync, sans toucher aux fichiers des autres dépôts.
+
+inputs:
+  username:
+    description: Compte SSH de l'hébergement.
+    required: true
+  ssh-key:
+    description: Clé privée SSH du compte.
+    required: true
+  local-dir:
+    description: Dossier local à publier.
+    default: ./
+  server-dir:
+    description: Dossier de publication, relatif au dossier d'arrivée du compte. Obligatoire ; « ./ » désigne le dossier d'arrivée lui-même.
+    required: true
+  exclude:
+    description: Motifs rsync des fichiers à ne pas publier, un par ligne.
+    default: |
+      .git*
+      node_modules/
+  dry-run:
+    description: "true pour afficher ce qui serait envoyé et supprimé, sans rien changer sur le serveur."
+    default: "false"
+  host:
+    description: Serveur SSH.
+    default: ssh.cluster106.hosting.ovh.net
+  port:
+    description: Port SSH.
+    default: "22"
+  known-hosts:
+    description: Lignes known_hosts du serveur ; une clé d'hôte différente fait échouer la publication.
+    default: |
+      ssh.cluster106.hosting.ovh.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB0kKi4ARVuwzzRidBcEqYF/GmVLHF4bAPZm/NS3N99f
+      ssh.cluster106.hosting.ovh.net ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCbreeRKFjuO4ZQ9cy4qWuU+BNPay/i8Tx/TZsvIypDleDvhEhd7REM2/1QiuEyW0Dy0/Pfg2jJwZgXkj1W/4xQb2i+4S1iswjW78bXLbBC3xhnfQrECzXm/3oCvSQRxTuORq5k36i+Lg+QHTSBCFhUxVoqSqGq4Pl5i071M2X/ehBYmyE2haUy6pdqkM7Ks85iPS79ViQLHdYhKlSNlf32iglxEDFuytTBMZJvzU+EPWm1/4Fs+cPiyvkwGj8PV9w9m8xsg7UHF1twmc1HOMN1qRCEtolxBc31e8BPAoXiCDgqZt56wqFZmvqLLG9aPDpDtpBUEB4IY6X96laLbdsgGRh58ntvkHU5J+hgkYobovdfmQ15LLmbORgNlIYqUAp9cacnH0gNUrHRwnuNmTxQLrFMjZ47/yroinTVqndHEensO5B0VJlQBp3Qi0YElUec60J8igZ3s/+offlYk7wbHvHwSDsNLll875+tYRYjPvPktAfmT4pgknQfXhGFtdZ++ExGd5RlgXCli7VQGJf53EF7nAdJm8cVOpiiZbaLKBbrkDv7GREu5MdnZkOWYQkKPX3nvGg+IitJNX2KB2vWSko4uzEvqqzo0P9VvypceBFgoxKnvXbCCvdw5sj5dfv0qPGfC2085zBIIJk+z2jEhr53/4DQ8rfPzMMTt/4mDw==
+
+runs:
+  using: composite
+  steps:
+    - name: Publication par SSH
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/deploy.sh"
+      env:
+        INPUT_USERNAME: ${{ inputs.username }}
+        INPUT_SSH_KEY: ${{ inputs.ssh-key }}
+        INPUT_LOCAL_DIR: ${{ inputs.local-dir }}
+        INPUT_SERVER_DIR: ${{ inputs.server-dir }}
+        INPUT_EXCLUDE: ${{ inputs.exclude }}
+        INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        INPUT_HOST: ${{ inputs.host }}
+        INPUT_PORT: ${{ inputs.port }}
+        INPUT_KNOWN_HOSTS: ${{ inputs.known-hosts }}
