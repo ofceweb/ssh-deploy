@@ -1,6 +1,6 @@
 # ssh-deploy
 
-Action GitHub qui publie un dossier sur l'hébergement de l'OFCE par SSH. Elle envoie avec `rsync` les fichiers dont le contenu a changé, puis supprime sur le serveur les fichiers que la publication précédente du dépôt avait envoyés et qui ont disparu du dossier local. Les autres fichiers du dossier distant ne sont jamais touchés.
+Action GitHub qui publie un dossier sur l'hébergement de l'OFCE par SSH. Elle supprime sur le serveur les fichiers que la publication précédente du dépôt avait envoyés et qui ont disparu du dossier local, puis envoie avec `rsync` les fichiers dont le contenu a changé. Les autres fichiers du dossier distant ne sont jamais touchés.
 
 ## Usage
 
@@ -34,7 +34,7 @@ Un motif d'exclusion sans `/` initial s'applique à tous les niveaux : `.git*` e
 
 ## Règle de suppression
 
-Après chaque publication, l'action écrit dans le dossier de publication le fichier `.ssh-deploy-files.txt`, qui liste les fichiers envoyés. À la publication suivante, un fichier de cette liste absent du dossier local est supprimé sur le serveur. Un fichier absent de la liste n'est jamais supprimé. Un dossier vidé par ces suppressions est supprimé à son tour, alors qu'un dossier vide que la publication n'a pas vidé reste en place.
+Après chaque publication, l'action écrit dans le dossier de publication le fichier `.ssh-deploy-files.txt`, qui liste les fichiers envoyés. À la publication suivante, un fichier de cette liste absent du dossier local est supprimé sur le serveur. Un fichier absent de la liste n'est jamais supprimé. Un chemin de la liste devenu un dossier sur le serveur reste en place, même si le journal l'annonce parmi les fichiers à supprimer. Un dossier vidé par ces suppressions est supprimé à son tour, alors qu'un dossier vide que la publication n'a pas vidé reste en place.
 
 Cette règle protège les fichiers des autres dépôts qui publient dans le même dossier ou dans ses sous-dossiers. Par exemple, `webhome` publie à la racine du site, où se trouvent aussi les dossiers `wp`, `pb` et `prev` publiés par d'autres dépôts.
 
@@ -44,6 +44,7 @@ Cette règle protège les fichiers des autres dépôts qui publient dans le mêm
 
 - Une publication sans `server-dir` échoue avant toute connexion, avec le message « server-dir n'est pas défini : rien n'est envoyé ni supprimé ». Un `server-dir` qui contient `..` ou une apostrophe est refusé de la même façon.
 - Une liste `.ssh-deploy-files.txt` qui contient un chemin absolu ou un segment `..` arrête la publication avant toute suppression.
+- Une liste précédente illisible, par exemple après une coupure de la connexion, arrête la publication avant tout envoi et toute suppression.
 - L'action affiche le chemin absolu du dossier de publication sur le serveur.
 - Le mode à blanc (`dry-run: true`) affiche les fichiers à envoyer et à supprimer sans rien changer sur le serveur. Il s'utilise avant la première publication d'un dépôt.
 - La clé d'hôte du serveur est fixée dans `known-hosts` : un serveur qui présente une autre clé fait échouer la publication.
