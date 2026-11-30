@@ -199,5 +199,94 @@ check "racine : fichier retiré supprimé" absent css
 check "racine : dossiers des autres dépôts gardés" exists site/index.html
 check "racine : clés du compte gardées" exists .ssh/authorized_keys
 
+# --- 13. Nom de fichier avec un accent et une espace -------------------------
+
+mkdir -p "$WORK/accent"; echo i > "$WORK/accent/i.html"; echo e > "$WORK/accent/l'été 1.html"
+LOCAL=$WORK/accent DIR=accent deploy
+check "accent : nom écrit tel quel dans la liste" srv "grep -qxF \"l'été 1.html\" accent/.ssh-deploy-files.txt"
+rm "$WORK/accent/l'été 1.html"
+LOCAL=$WORK/accent DIR=accent deploy
+check "accent : fichier retiré supprimé" srv "! test -e \"accent/l'été 1.html\""
+
+srv "mkdir -p accent-ftp && echo 1 > 'accent-ftp/garde é.html' && echo 2 > 'accent-ftp/retire é.html'"
+echo '{"data": [{"type": "file", "name": "garde é.html"}, {"type": "file", "name": "retire é.html"}]}' \
+  | srv_in "cat > accent-ftp/.ftp-deploy-sync-state.json"
+mkdir -p "$WORK/accent-ftp"; echo 1 > "$WORK/accent-ftp/garde é.html"; echo n > "$WORK/accent-ftp/neuf é.html"
+LOCAL=$WORK/accent-ftp DIR=accent-ftp DRY=true deploy
+check "accent, état FTP, à blanc : fichier gardé non annoncé" bash -c "! grep -qx 'garde é.html' $WORK/out"
+check "accent, état FTP, à blanc : fichier retiré annoncé" out_has "^retire é.html"
+check "accent, état FTP, à blanc : envoi lisible" out_has "^<f.* neuf é.html"
+LOCAL=$WORK/accent-ftp DIR=accent-ftp deploy
+check "accent, état FTP : fichier retiré supprimé" srv "! test -e 'accent-ftp/retire é.html'"
+check "accent, état FTP : fichier gardé en ligne" srv "test -e 'accent-ftp/garde é.html'"
+
+# --- 14. Liste précédente illisible ------------------------------------------
+
+# Remplace ssh : la commande distante égale à SSH_FAIL échoue avec le code 255.
+REAL_SSH=$(command -v ssh)
+mkdir "$WORK/bin"
+cat > "$WORK/bin/ssh" <<EOF
+#!/usr/bin/env bash
+[ "\${!#}" = "\$SSH_FAIL" ] && exit 255
+exec $REAL_SSH "\$@"
+EOF
+chmod +x "$WORK/bin/ssh"
+
+srv "mkdir -p panne && echo k > panne/manuel.html && echo k > panne/retire.html && echo retire.html > panne/.ssh-deploy-files.txt"
+echo '{"data": [{"type": "file", "name": "manuel.html"}]}' | srv_in "cat > panne/.ftp-deploy-sync-state.json"
+for cmd in "test -f 'panne/.ssh-deploy-files.txt'" "cat 'panne/.ssh-deploy-files.txt'"; do
+  if LOCAL=$WORK/doc DIR=panne SSH_FAIL=$cmd PATH=$WORK/bin:$PATH deploy; then r=accepted; else r=refused; fi
+  check "panne sur « $cmd » : publication refusée" [ "$r" = refused ]
+  check "panne sur « $cmd » : message clair" out_has "Lecture de la liste précédente impossible : rien n'est envoyé ni supprimé"
+  check "panne sur « $cmd » : rien de supprimé" srv "test -e panne/manuel.html && test -e panne/retire.html"
+  check "panne sur « $cmd » : liste inchangée" srv "grep -qx retire.html panne/.ssh-deploy-files.txt"
+done
+
+srv "rm panne/.ssh-deploy-files.txt"
+for cmd in "test -f 'panne/.ftp-deploy-sync-state.json'" "cat 'panne/.ftp-deploy-sync-state.json'"; do
+  if LOCAL=$WORK/doc DIR=panne SSH_FAIL=$cmd PATH=$WORK/bin:$PATH deploy; then r=accepted; else r=refused; fi
+  check "panne sur « $cmd » : publication refusée" [ "$r" = refused ]
+  check "panne sur « $cmd » : message clair" out_has "Lecture de la liste précédente impossible : rien n'est envoyé ni supprimé"
+  check "panne sur « $cmd » : rien d'envoyé ni supprimé" srv "test -e panne/manuel.html && ! test -e panne/index.html"
+done
+
+for json in '' '{}' '{"data": [{"type": "file", "name": "manuel.html"}'; do
+  srv "rm -f panne/.ssh-deploy-files.txt panne/index.html; echo k > panne/manuel.html"
+  printf '%s' "$json" | srv_in "cat > panne/.ftp-deploy-sync-state.json"
+  if LOCAL=$WORK/doc DIR=panne deploy; then r=accepted; else r=refused; fi
+  check "état FTP invalide « $json » : publication refusée" [ "$r" = refused ]
+  check "état FTP invalide « $json » : message clair" out_has "Lecture de la liste précédente impossible : rien n'est envoyé ni supprimé"
+  check "état FTP invalide « $json » : rien d'envoyé ni supprimé" srv "test -e panne/manuel.html && ! test -e panne/index.html"
+done
+
+# --- 15. server-dir n'est pas exécuté par le serveur -------------------------
+
+# shellcheck disable=SC2016
+for d in 'x;touch pirate' 'x$(touch pirate)'; do
+  srv "rm -f pirate"
+  if LOCAL=$WORK/doc DIR=$d DRY=true deploy; then :; fi
+  check "server-dir « $d » : rien d'exécuté" absent pirate
+done
+
+# --- 16. Fichier de la liste devenu un dossier sur le serveur ----------------
+
+srv "mkdir -p devenu/pris && echo x > devenu/pris/x.html && mkdir devenu/vide && echo r > devenu/retire.html && ln -s pris devenu/lien"
+srv "printf 'pris\nvide\nlien\nretire.html\n' > devenu/.ssh-deploy-files.txt"
+if LOCAL=$WORK/doc DIR=devenu deploy; then r=accepted; else r=refused; fi
+check "devenu dossier : publication acceptée" [ "$r" = accepted ]
+check "devenu dossier : dossier gardé" exists devenu/pris/x.html
+check "devenu dossier : dossier vide gardé" exists devenu/vide
+check "devenu dossier : les autres fichiers sont supprimés" absent devenu/retire.html
+check "devenu dossier : lien publié supprimé, cible gardée" srv "! test -L devenu/lien && test -d devenu/pris"
+check "devenu dossier : site envoyé" exists devenu/index.html
+
+srv "mkdir -p protege/sub && echo r > protege/sub/r.html && echo z > protege/z.html && chmod 555 protege/sub"
+srv "printf 'sub/r.html\nz.html\n' > protege/.ssh-deploy-files.txt"
+if LOCAL=$WORK/doc DIR=protege deploy; then r=accepted; else r=refused; fi
+check "suppression impossible : publication refusée" [ "$r" = refused ]
+check "suppression impossible : rien d'envoyé" absent protege/index.html
+check "suppression impossible : liste inchangée" srv "grep -qx sub/r.html protege/.ssh-deploy-files.txt"
+srv "chmod 755 protege/sub"
+
 echo
 if [ "$FAILED" = 0 ]; then echo "Tous les tests passent."; else echo "Des tests échouent."; exit 1; fi
